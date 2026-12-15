@@ -1,5 +1,7 @@
 # x_slack
 
+Interactive sessions use the X_mail Dark+ palette by default, including when the host sets `NO_COLOR=1`. Run `x_slack --no-color` to disable styling. Redirected output, pipelines and JSON stay free of theme codes.
+
 Browse Slack channels, direct messages and threads in a full-screen terminal client or use the command-line interface. Each workspace has its own verified team ID, credential, cached reads, channel names and pagination state.
 
 ## Try two workspaces offline

@@ -7,25 +7,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-const (
-	blue   = "81"
-	purple = "147"
-	muted  = "245"
-	gold   = "221"
-	green  = "114"
-	red    = "210"
-)
-
-func (m *screen) color(code, s string) string {
-	if !m.app.Color || s == "" {
-		return s
-	}
-	return lipgloss.NewStyle().Foreground(lipgloss.Color(code)).Render(s)
-}
 func (m *screen) accent() string {
 	if len(m.app.sessions) > 1 && m.app.active == m.app.sessions[1] {
 		return purple
@@ -41,14 +25,14 @@ func fit(s string, w int) string {
 }
 func (m *screen) bar(w int) string { return m.color("239", strings.Repeat("─", max(0, w))) }
 func (m *screen) header() string {
-	title := m.color(m.accent(), " X_SLACK ")
+	title := m.badge(green, " X_SLACK ")
 	if m.app.demo {
 		title += m.color(gold, "DEMO ")
 	}
 	for i, s := range m.app.sessions {
 		label := fmt.Sprintf("%d %s", i+1, s.Alias)
 		if s == m.app.active {
-			title += m.color(m.accent(), " ◆ "+label+" ")
+			title += m.bold(m.accent(), " ◆ "+label+" ")
 		} else {
 			title += m.color(muted, "   "+label+" ")
 		}
@@ -56,9 +40,9 @@ func (m *screen) header() string {
 	if ansi.StringWidth(title) > m.w-14 {
 		title = m.color(m.accent(), " X_SLACK  ◆ "+m.app.active.Alias)
 	}
-	tail := m.color(muted, "Ctrl+K jump   ? keys ")
+	tail := m.keys("Ctrl+K jump   ? keys ")
 	if m.w < 72 {
-		tail = m.color(muted, "? keys ")
+		tail = m.keys("? keys ")
 	}
 	return fit(title, m.w-ansi.StringWidth(tail)) + tail
 }
@@ -77,7 +61,11 @@ func (m *screen) sidebarLines(w, h int) []string {
 			if group != "" {
 				rows = append(rows, "")
 			}
-			rows = append(rows, m.color(muted, " "+label))
+			tone := purple
+			if ch.User != "" {
+				tone = green
+			}
+			rows = append(rows, m.bold(tone, " "+label))
 			group = label
 		}
 		prefix := "  "
@@ -85,15 +73,23 @@ func (m *screen) sidebarLines(w, h int) []string {
 		if ch.Private && ch.User == "" {
 			name += "  •"
 		}
+		raw := name
+		if ch.User != "" {
+			name = m.color(blue, name)
+		} else if ch.Private {
+			name = m.color(purple, name)
+		} else {
+			name = m.color(soft, name)
+		}
 		if ch.ID == m.room.ID {
-			prefix = "• "
-			name = m.color(green, name)
+			prefix = m.color(gold, "• ")
+			name = m.bold(green, raw)
 		}
 		if i == m.side {
 			selected = len(rows)
 			if m.pane == sidebar {
-				prefix = m.color(gold, "› ")
-				name = m.color(m.accent(), d.label(ch))
+				prefix = ""
+				name = m.selection(fit("› "+raw, w))
 			}
 		}
 		rows = append(rows, prefix+name)
@@ -155,7 +151,7 @@ func (m *screen) feedLines(f *feed, w, h int, thread bool) []string {
 		}
 		return lines
 	}
-	header := " " + m.color(accent, title) + "  " + m.color(muted, info)
+	header := " " + m.bold(accent, title) + "  " + m.color(soft, info)
 	if f.next != "" {
 		header += m.color(gold, "   n more")
 	}
@@ -177,7 +173,7 @@ func (m *screen) feedLines(f *feed, w, h int, thread bool) []string {
 		}
 		marker := "  "
 		if selected && focus {
-			marker = m.color(gold, "› ")
+			marker = m.bold(gold, "› ")
 		}
 		name, id := m.dir.author(row)
 		code := blue
@@ -190,12 +186,15 @@ func (m *screen) feedLines(f *feed, w, h int, thread bool) []string {
 		if name == id {
 			id = ""
 		}
-		who := marker + m.color(code, name)
-		meta := m.color(muted, "  "+id+"  "+clockLabel(row.TS))
+		who := marker + m.bold(code, name)
+		if selected && focus {
+			who = marker + m.selection(name)
+		}
+		meta := m.color(muted, "  "+id) + "  " + m.color(purple, clockLabel(row.TS))
 		if ansi.StringWidth(who+meta) > w && id != "" {
 			lines = append(lines, who)
 			who = "  "
-			meta = m.color(muted, id+"  "+clockLabel(row.TS))
+			meta = m.color(muted, id) + "  " + m.color(purple, clockLabel(row.TS))
 		}
 		lines = append(lines, who+meta)
 		text := m.dir.render(row.Text)
@@ -203,7 +202,7 @@ func (m *screen) feedLines(f *feed, w, h int, thread bool) []string {
 			text = "(attachment or app message)"
 		}
 		for _, line := range strings.Split(ansi.Wrap(text, max(1, w-4), ""), "\n") {
-			lines = append(lines, "  "+line)
+			lines = append(lines, "  "+m.messageLine(line))
 		}
 		var tags []string
 		if row.Replies > 0 && !thread {
@@ -265,7 +264,7 @@ func (m *screen) panes(h int) []string {
 	for i := range lines {
 		for j, col := range cols {
 			if j > 0 {
-				lines[i] += m.color("240", "│")
+				lines[i] += m.color(azure, "│")
 			}
 			s := ""
 			if i < len(col.lines) {
@@ -307,9 +306,19 @@ func (m *screen) menu(limit int) []string {
 	for i, c := range items[top : top+n] {
 		mark := "  "
 		name := single(c.label)
-		if top+i == m.pick {
-			mark = m.color(gold, "› ")
+		switch c.kind {
+		case "cmd":
+			name = m.bold(gold, name)
+		case "channel", "group":
+			name = m.color(purple, name)
+		case "emoji":
+			name = m.color(green, name)
+		default:
 			name = m.color(blue, name)
+		}
+		if top+i == m.pick {
+			mark = m.bold(gold, "› ")
+			name = m.selection(fit(single(c.label), min(32, m.w*2/5)))
 		}
 		info := single(c.info)
 		if c.kind == "user" || c.kind == "group" || c.kind == "channel" {
@@ -318,7 +327,7 @@ func (m *screen) menu(limit int) []string {
 				info = ansi.TruncateLeft(info, m.w/2, "…")
 			}
 		}
-		lines = append(lines, mark+fit(name, min(32, m.w*2/5))+" "+m.color("250", info))
+		lines = append(lines, mark+fit(name, min(32, m.w*2/5))+" "+m.color(soft, info))
 	}
 	return lines
 }
@@ -385,7 +394,14 @@ func (m *screen) View() tea.View {
 	if m.busy != "" {
 		target += "  · " + m.busy
 	}
-	lines = append(lines, " "+m.color(gold, label)+"   "+m.color(m.accent(), single(target)))
+	modeColor := green
+	if prompt {
+		modeColor = gold
+	}
+	if m.edit.TS != "" {
+		modeColor = purple
+	}
+	lines = append(lines, m.badge(modeColor, " "+label+" ")+"  "+m.bold(m.accent(), single(target)))
 	if prompt {
 		box := strings.Split(m.input.View(), "\n")
 		for i := 0; i < 2; i++ {
@@ -416,9 +432,9 @@ func (m *screen) View() tea.View {
 	if m.mode == "help" {
 		hint = "Press any key to return"
 	}
-	hint = m.color("250", hint)
+	hint = m.keys(hint)
 	if m.notice != "" && (len(m.choices) == 0 || m.mode == "write") {
-		hint = m.color(gold, single(m.notice))
+		hint = m.noticeLine()
 	}
 	lines = append(lines, " "+hint)
 	for i, line := range lines {

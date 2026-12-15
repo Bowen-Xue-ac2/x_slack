@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"github.com/Bowen-Xue-ac2/x_slack/internal/api"
+	"github.com/charmbracelet/colorprofile"
 )
 
 const (
@@ -43,6 +44,7 @@ type directory struct {
 	self, warning string
 }
 type screen struct {
+	light                       bool
 	ctx                         context.Context
 	app                         *App
 	w, h                        int
@@ -92,10 +94,17 @@ func (a *App) fullScreen(ctx context.Context, start string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	m := newScreen(ctx, a, start)
-	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(a.In), tea.WithOutput(a.Out)).Run()
+	profile := colorprofile.ANSI256
+	if a.TrueColor {
+		profile = colorprofile.TrueColor
+	}
+	if !a.Color {
+		profile = colorprofile.ASCII
+	}
+	_, err := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(a.In), tea.WithOutput(a.Out), tea.WithColorProfile(profile)).Run()
 	return err
 }
-func (m *screen) Init() tea.Cmd { return tea.Batch(m.connect(), ticker()) }
+func (m *screen) Init() tea.Cmd { return tea.Batch(m.connect(), ticker(), tea.RequestBackgroundColor) }
 func (m *screen) active() *feed {
 	if m.pane == replies {
 		return &m.thread
@@ -104,6 +113,10 @@ func (m *screen) active() *feed {
 }
 func (m *screen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch x := msg.(type) {
+	case tea.BackgroundColorMsg:
+		if x.Color != nil {
+			m.light = !x.IsDark()
+		}
 	case tea.WindowSizeMsg:
 		m.w, m.h = x.Width, x.Height
 		m.input.SetWidth(max(8, x.Width-7))

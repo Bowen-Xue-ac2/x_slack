@@ -43,13 +43,18 @@ func (a *App) Execute(ctx context.Context, args []string) error {
 
 func (a *App) command() *cobra.Command {
 	var opt options
-	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.4.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.4.1", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
+	var plain bool
+	root.PersistentFlags().BoolVar(&plain, "no-color", false, "disable the interactive theme for this session")
 	root.PersistentFlags().BoolVar(&opt.demo, "demo", a.demo, "use two in-memory example workspaces")
 	root.PersistentFlags().StringVarP(&opt.alias, "workspace", "w", "", "select a workspace by number, alias or team ID")
 	root.PersistentFlags().BoolVar(&opt.json, "json", false, "structured output for reads and posts")
 	root.PersistentFlags().BoolVar(&opt.fresh, "fresh", false, "bypass the session read cache")
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if plain {
+			a.Color = false
+		}
 		if cmd.Name() == "help" {
 			return nil
 		}
