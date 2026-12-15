@@ -15,13 +15,14 @@ const loginGuide = `Sign in once for each workspace
      If needed, create an app from scratch or ask your workspace admin.
   2  In OAuth & Permissions, add User Token Scopes for public channels
      channels:read and channels:history. Add chat:write for messages and tasks,
-     users:read for @names, reactions:write for reactions, emoji:read for custom
+     users:read for @names, usergroups:read for groups, reactions:write for
+     reactions, emoji:read for custom
      emoji, im:write and im:history for DMs. Grant only the features you need.
   3  Install or reinstall the app to the correct workspace. Copy its User OAuth Token.
   4  Run x_slack login 1 (then x_slack login 2 for the other workspace).
      Paste the workspace's token only at the hidden prompt. Never use a password.
-  5  Run x_slack and type use 1 or use 2, then permissions, ls, cd 1.
-     Type chat to send on Enter or ws to see both workspaces.`
+  5  Run x_slack -w 2 permissions, then x_slack -w 2.
+     Select a conversation with Ctrl+K. Press i to write or ? for help.`
 
 func (a *App) localStatus(s *session) string {
 	if a.demo {

@@ -34,6 +34,7 @@ func (e *example) RoundTrip(req *http.Request) (*http.Response, error) {
 	switch req.URL.Path {
 	case "/api/auth.test":
 		r.Team = e.team
+		r.UserID = "U03"
 	case "/api/conversations.list":
 		r.Channels = []Channel{}
 		for _, kind := range strings.Split(q.Get("types"), ",") {
@@ -48,6 +49,8 @@ func (e *example) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	case "/api/conversations.members":
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"ok":true,"members":["U01","U02","U03"]}`))}, nil
+	case "/api/usergroups.list":
+		r.Groups = []Group{{ID: "S01", Handle: "team-demo", Name: "Demo team"}}
 	case "/api/users.list":
 		r.Users = []User{{ID: "U01", Name: "alex"}, {ID: "U02", Name: "sam"}, {ID: "U03", Name: "me"}}
 	case "/api/emoji.list":
@@ -93,6 +96,19 @@ func (e *example) RoundTrip(req *http.Request) (*http.Response, error) {
 			r.OK = false
 			r.Error = "channel_not_found"
 		}
+	case "/api/chat.update":
+		var edit struct{ Channel, TS, Text string }
+		if err := json.NewDecoder(req.Body).Decode(&edit); err != nil {
+			return nil, err
+		}
+		r.OK = false
+		for i, m := range e.messages[edit.Channel] {
+			if m.User == "U03" && m.TS == edit.TS {
+				e.messages[edit.Channel][i].Text = edit.Text
+				r.TS = m.TS
+				r.OK = true
+			}
+		}
 	case "/api/chat.postMessage":
 		var post Post
 		if err := json.NewDecoder(req.Body).Decode(&post); err != nil {
@@ -126,6 +142,6 @@ func (e *example) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	data, err := json.Marshal(r)
 	header := http.Header{}
-	header.Set("X-OAuth-Scopes", "channels:read,channels:history,chat:write,users:read,reactions:write,groups:read,groups:history,emoji:read,im:read,im:write,im:history")
+	header.Set("X-OAuth-Scopes", "channels:read,channels:history,chat:write,users:read,usergroups:read,reactions:write,groups:read,groups:history,emoji:read,im:read,im:write,im:history")
 	return &http.Response{StatusCode: 200, Header: header, Body: io.NopCloser(bytes.NewReader(data))}, err
 }

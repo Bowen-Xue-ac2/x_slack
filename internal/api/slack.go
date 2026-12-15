@@ -24,6 +24,7 @@ type Client struct {
 	team      string
 	verified  bool
 	scopes    string
+	self      string
 	directory cache[[]User]
 	reads     cache[Page]
 }
@@ -33,6 +34,8 @@ func New(team, token string, rt http.RoundTripper) *Client {
 }
 
 type response struct {
+	UserID    string  `json:"user_id,omitempty"`
+	Groups    []Group `json:"usergroups,omitempty"`
 	scopes    string
 	Needed    string            `json:"needed,omitempty"`
 	Users     []User            `json:"members,omitempty"`
@@ -63,7 +66,7 @@ func (r response) check() error {
 			return fmt.Errorf("Slack requires %s. Reinstall with this scope and log in again", r.Needed)
 		}
 		return errors.New("Slack: missing_scope. Run permissions and setup")
-	case "already_reacted", "no_reaction", "invalid_name", "message_not_found", "user_not_found", "cant_dm_bot", "not_allowed_token_type", "channel_not_found", "not_in_channel", "thread_not_found", "invalid_cursor", "is_archived", "no_permission", "restricted_action", "ratelimited":
+	case "cant_update_message", "edit_window_closed", "already_reacted", "no_reaction", "invalid_name", "message_not_found", "user_not_found", "cant_dm_bot", "not_allowed_token_type", "channel_not_found", "not_in_channel", "thread_not_found", "invalid_cursor", "is_archived", "no_permission", "restricted_action", "ratelimited":
 		return fmt.Errorf("Slack: %s", r.Error)
 	default:
 		return errors.New("Slack rejected the request")
@@ -88,6 +91,7 @@ func (c *Client) Verify(ctx context.Context) error {
 		return errors.New("token belongs to another workspace; check the selected team ID")
 	}
 	c.scopes = r.scopes
+	c.self = r.UserID
 	c.verified = true
 	return nil
 }
@@ -99,6 +103,13 @@ type Channel struct {
 	Private bool   `json:"is_private,omitempty"`
 }
 type Message struct {
+	Username   string `json:"username,omitempty"`
+	BotProfile *struct {
+		Name string `json:"name"`
+	} `json:"bot_profile,omitempty"`
+	Blocks []struct {
+		Type string `json:"type"`
+	} `json:"blocks,omitempty"`
 	Reactions []Reaction `json:"reactions,omitempty"`
 	TS        string     `json:"ts"`
 	ThreadTS  string     `json:"thread_ts,omitempty"`

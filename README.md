@@ -1,6 +1,6 @@
 # x_slack
 
-Work with Slack channels, messages and threads from a single prompt. Each workspace has its own verified team ID, credential, cached reads, channel names and pagination state.
+Browse Slack channels, direct messages and threads in a full-screen terminal client or use the command-line interface. Each workspace has its own verified team ID, credential, cached reads, channel names and pagination state.
 
 ## Try two workspaces offline
 
@@ -11,7 +11,32 @@ go build -o x_slack.exe .
 .\x_slack.exe --demo
 ```
 
-Enter these commands at the prompt. Demo messages are kept in memory until exit.
+Select a channel with the arrow keys and Enter. Press `i` and type `Hello @`. Pick a name with ↓ and Tab. Press Enter again to send in the demo. Demo messages are kept in memory until exit.
+
+## Full-screen controls
+
+Run `x_slack -w 2 -c general` to start in a channel. Without `-w` the full-screen client prefers the first configured credential. The top bar shows the workspace. The bottom bar identifies the conversation or thread receiving your message. A terminal narrower than 74 columns shows the sidebar on demand.
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+K` or `Ctrl+T` | Find a conversation or person by name or ID. Enter opens the selection. |
+| `[` and `]` | Switch workspaces. Alt+1/2 and Ctrl+1/2 also work in terminals that forward them. |
+| `j` / `k` or ↓ / ↑ | Select a conversation or message. Tab changes pane. |
+| `Enter` / `t` / `r` | Open a conversation, inspect the selected thread or compose a thread reply. |
+| `i` / `Enter` / `Alt+Enter` | Write to the focused pane, send, or add a new line. |
+| `@`, `#`, `:`, `/` | Complete a username, channel, emoji or command. Use arrows to select and Tab or Enter to insert. While suggestions are open, Enter accepts the suggestion only. |
+| `d` / `a` / `e` | Browse DMs, react to a message or edit your own text. |
+| `F5` / `n` / `PgUp` / `PgDn` | Reload the latest page, follow a cursor or scroll within a long message. |
+| `Esc` | Dismiss suggestions, leave the composer or go back. Plain drafts stay in memory per workspace, conversation and thread. |
+| `?` / `q` | Show controls or quit from normal mode. |
+
+**Sending is live outside `--demo`.** Usernames appear alongside IDs. Use [mentions](https://slack.com/help/articles/205240127-Use-mentions-in-Slack) to notify individuals or authorized user groups. The composer follows [Slack shortcut conventions](https://slack.com/help/articles/360057554553-Use-shortcuts-to-take-actions-in-Slack) for `/msg @name text`, `/msg #channel text`, `/dm`, `/people`, `/browse` and `/shortcuts`. The client implements its own command list. `/search` searches the loaded page. `/cd`, `/use`, `/thread`, `/reply`, `/members`, `/task`, `/react` and `/unreact` are local controls.
+
+The latest page of the active conversation refreshes every 25 seconds while idle. New-message dividers reflect changes seen in this session. A failed refresh pauses polling until the next successful read. Open the thread pane on wider terminals or use Esc to return on narrow terminals.
+
+## Line mode
+
+Run `x_slack --demo --line` for the original prompt. Piped input and one-shot commands keep the command-line interface. Try these commands in line mode.
 
 ```text
 ws
@@ -37,7 +62,7 @@ exit
 
 Tab completes commands, aliases and previously listed channel names. Up and Down recall input in this session. Quote arguments that contain spaces. Run `x_slack --help` to list one-shot commands.
 
-## Conversation commands
+### Line-mode commands
 
 Select the workspace first. The prompt shows the active destination. A channel list, conversation and thread correspond to three levels of navigation. Use `refresh` for incoming messages. There is no background polling.
 
@@ -92,6 +117,7 @@ Run `x_slack -w 2 permissions` to verify the workspace and inspect reported scop
 | --- | --- |
 | Send, reply, post cards | `chat:write` |
 | [Resolve mentions](https://docs.slack.dev/messaging/formatting-message-text/), list people | `users:read` |
+| [User group mentions](https://docs.slack.dev/reference/methods/usergroups.list/) | `usergroups:read` |
 | [Reactions](https://docs.slack.dev/reference/methods/reactions.add/) | `reactions:write` |
 | Workspace emoji names | `emoji:read`. Standard emoji work without this scope. |
 | Private channels | `groups:read`, `groups:history` |
@@ -99,11 +125,11 @@ Run `x_slack -w 2 permissions` to verify the workspace and inspect reported scop
 | Open a new DM | `im:write` |
 | Group DMs | `mpim:read`, `mpim:history` |
 
-## Daily use
+## Command-line use
 
-Start `x_slack` and type `ws`, `use 2`, then `channels`. Use `switch 1` to return. You can also type `login` inside the prompt and choose a workspace when asked. A successful login selects the workspace for that session. For a single PowerShell command use `x_slack -w 2 channels`. The numbers are local shortcuts. Tokens stay bound to team IDs.
+Start `x_slack --line` and type `ws`, `use 2`, then `channels`. Use `switch 1` to return. You can also type `login` inside the prompt and choose a workspace when asked. A successful login selects the workspace for that session. For a single PowerShell command use `x_slack -w 2 channels`. The numbers are local shortcuts. Tokens stay bound to team IDs.
 
-- `x_slack` opens the first workspace. `use NAME` or `-w NAME` selects a workspace for the session. Names are matched exactly, ignoring case. `status` checks local credential availability.
+- `x_slack --line` opens the first workspace. `use NAME` or `-w NAME` selects a workspace for the session. Names are matched exactly, ignoring case. `status` checks local credential availability.
 - `channels` uses the same permission-aware defaults as `ls`. Start directly with `x_slack -w 2 -c general` or type `cd #general` without listing channels first. Try `channels --types public_channel,private_channel,im,mpim` when your token has the corresponding scopes. After listing channels, use `history #general` or supply the conversation ID directly.
 - `thread CHANNEL PARENT_TS` accepts the exact timestamp from history. `thread LINK` also accepts a Slack message permalink. Reply links use the parent timestamp. Timestamps are never converted to floating point.
 - `next` follows the cursor even if the previous page was empty. One-shot commands accept `--cursor`. `--json` preserves the next cursor. `refresh` or `--fresh` bypasses cached results. Channel lists are cached in memory for 60 seconds, history and threads for 5 seconds. Exiting drops the cache.
@@ -119,4 +145,4 @@ go vet ./...
 go test -bench . -benchmem ./internal/api
 ```
 
-Tests use fake HTTP responses and injected I/O. The benchmarks measure in-process reads with and without a cache hit, excluding Internet latency. Command design follows the [GitHub CLI guide](https://github.com/cli/cli/blob/trunk/docs/command-development.md), with a [go-prompt](https://github.com/c-bata/go-prompt) REPL and thread workflow informed by [slack-tui](https://github.com/kurenn/slack-tui). For a signed commit with a DCO sign-off, use `git commit -S -s`.
+Tests use fake HTTP responses and injected I/O. The benchmarks measure in-process reads with and without a cache hit, excluding Internet latency. Command design follows the [GitHub CLI guide](https://github.com/cli/cli/blob/trunk/docs/command-development.md), with a Bubble Tea, Bubbles and Lip Gloss interface, a [go-prompt](https://github.com/c-bata/go-prompt) REPL and thread workflow informed by [slack-tui](https://github.com/kurenn/slack-tui). For a signed commit with a DCO sign-off, use `git commit -S -s`.

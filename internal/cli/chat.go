@@ -300,7 +300,7 @@ func (a *App) addChat(root *cobra.Command, opt *options) {
 			return nil
 		}
 		fmt.Fprintln(a.Out, a.active.Alias, "· verified · granted scopes do not guarantee channel access")
-		for _, item := range [][2]string{{"channels:read", "list public channels"}, {"channels:history", "public messages"}, {"chat:write", "send, reply and task cards"}, {"users:read", "@names and people"}, {"reactions:write", "add and remove reactions"}, {"emoji:read", "custom emoji"}, {"im:read", "list existing DMs"}, {"im:write", "open new DMs"}, {"im:history", "DM history"}, {"groups:read", "private channel list"}, {"groups:history", "private messages"}} {
+		for _, item := range [][2]string{{"channels:read", "list public channels"}, {"channels:history", "public messages"}, {"chat:write", "send, reply and task cards"}, {"users:read", "@names and people"}, {"usergroups:read", "@group suggestions"}, {"reactions:write", "add and remove reactions"}, {"emoji:read", "custom emoji"}, {"im:read", "list existing DMs"}, {"im:write", "open new DMs"}, {"im:history", "DM history"}, {"groups:read", "private channel list"}, {"groups:history", "private messages"}} {
 			mark := a.Paint("221", "missing")
 			if slices.Contains(scopes, item[0]) {
 				mark = a.Paint("114", "granted")

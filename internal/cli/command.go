@@ -43,7 +43,7 @@ func (a *App) Execute(ctx context.Context, args []string) error {
 
 func (a *App) command() *cobra.Command {
 	var opt options
-	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.3.1", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.4.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().BoolVar(&opt.demo, "demo", a.demo, "use two in-memory example workspaces")
 	root.PersistentFlags().StringVarP(&opt.alias, "workspace", "w", "", "select a workspace by number, alias or team ID")
@@ -56,10 +56,15 @@ func (a *App) command() *cobra.Command {
 		return a.configure(opt.demo, opt.alias)
 	}
 	var start string
+	var line bool
+	root.Flags().BoolVar(&line, "line", false, "use the line-oriented command prompt")
 	root.Flags().StringVarP(&start, "channel", "c", "", "open a conversation by name or ID at startup")
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		if a.loop {
 			return cmd.Help()
+		}
+		if a.TTY && !line && !opt.json {
+			return a.fullScreen(cmd.Context(), start)
 		}
 		return a.repl(cmd.Context(), root, start)
 	}
