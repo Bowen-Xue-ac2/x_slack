@@ -56,6 +56,9 @@ func (r response) check() error {
 	}
 }
 
+// Verified reports whether auth.test has confirmed this client's workspace.
+func (c *Client) Verified() bool { return c.verified }
+
 func (c *Client) Verify(ctx context.Context) error {
 	if c.verified {
 		return nil

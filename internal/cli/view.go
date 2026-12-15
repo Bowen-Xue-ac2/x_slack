@@ -84,7 +84,8 @@ func (a *App) repl(ctx context.Context, root *cobra.Command) error {
 	}
 	if a.TTY {
 		fmt.Fprintf(a.Out, "%s  %s  %s\n", a.Paint("81", "x_slack"), a.Paint("147", fmt.Sprintf("%d workspaces", len(a.sessions))), a.Paint("221", "Tab · ↑↓ · help · exit"))
-		fmt.Fprintln(a.Out, "  workspaces    use NAME    channels    history ID    thread ID TS")
+		a.workspaceList()
+		fmt.Fprintln(a.Out, "  channels    history ID    thread ID TS")
 	}
 	return a.Loop(prefix, func(words []string) []console.Hint {
 		var h []console.Hint
@@ -100,7 +101,7 @@ func (a *App) repl(ctx context.Context, root *cobra.Command) error {
 			return nil
 		}
 		switch words[0] {
-		case "use", "-w", "--workspace":
+		case "use", "switch", "login", "-w", "--workspace":
 			for _, s := range a.sessions {
 				h = append(h, console.Hint{Text: s.Alias, Description: s.Team})
 			}

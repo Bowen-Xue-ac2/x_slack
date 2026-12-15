@@ -39,12 +39,17 @@ Create `x_slack.workspaces.json` beside the executable, or set `X_SLACK_WORKSPAC
 ]
 ```
 
-Install a Slack app in each workspace. Use a token with only the access you need. For public channels, start with `channels:read` and `channels:history`. Private channels, DMs and group DMs require their corresponding read/history scopes. Check [thread token restrictions](https://docs.slack.dev/reference/methods/conversations.replies/). Posting also requires `chat:write` and access to the destination.
+### Sign in
+
+1. Run `x_slack setup`. The workspace order in the file determines the numbers. The marker `›` indicates the current choice. A saved token is checked when you connect.
+2. Open [Slack apps](https://api.slack.com/apps). Choose an app installed in the first workspace or create one from scratch there. Some workspaces require admin approval.
+3. In **OAuth & Permissions → User Token Scopes**, add `channels:read` and `channels:history` for public channels. Private channels, DMs and group DMs require their corresponding [conversation scopes](https://docs.slack.dev/apis/web-api/using-the-conversations-api/). Posting requires `chat:write` and access to the destination.
+4. Install or reinstall the app in that workspace and copy the **User OAuth Token**. Run `x_slack login 1` and paste it at the hidden prompt. Repeat for the second installation with `x_slack login 2`. A [bot token](https://docs.slack.dev/authentication/tokens/) can also be used for conversations available to the bot.
 
 ```powershell
 x_slack workspaces
-x_slack -w blue login
-x_slack -w green login
+x_slack login 1
+x_slack login 2
 x_slack -w blue channels
 x_slack -w green history C12345678 --limit 10 --json
 ```
@@ -52,6 +57,8 @@ x_slack -w green history C12345678 --limit 10 --json
 Use the hidden token prompt for each login. `auth.test` must return the configured team ID before a token is stored or used. Credentials live in the OS credential store under the team ID. For noninteractive use, `X_SLACK_TOKEN_BLUE` and `X_SLACK_TOKEN_GREEN` take precedence, following the uppercase alias. Never put secrets in the workspace file or command arguments.
 
 ## Daily use
+
+Start `x_slack` and type `ws`, `use 2`, then `channels`. Use `switch 1` to return. You can also type `login` inside the prompt and choose a workspace when asked. A successful login selects the workspace for that session. For a single PowerShell command use `x_slack -w 2 channels`. The numbers are local shortcuts. Tokens stay bound to team IDs.
 
 - `x_slack` opens the first workspace. `use NAME` or `-w NAME` selects a workspace for the session. Names are matched exactly, ignoring case. `status` checks local credential availability.
 - `channels` defaults to public channels. Try `channels --types public_channel,private_channel,im,mpim` when your token has the corresponding scopes. After listing channels, use `history #general` or supply the conversation ID directly.

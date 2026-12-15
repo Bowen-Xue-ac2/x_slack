@@ -41,10 +41,10 @@ func (a *App) Execute(ctx context.Context, args []string) error {
 
 func (a *App) command() *cobra.Command {
 	var opt options
-	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.1.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.2.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().BoolVar(&opt.demo, "demo", a.demo, "use two in-memory example workspaces")
-	root.PersistentFlags().StringVarP(&opt.alias, "workspace", "w", "", "select a workspace by alias or team ID")
+	root.PersistentFlags().StringVarP(&opt.alias, "workspace", "w", "", "select a workspace by number, alias or team ID")
 	root.PersistentFlags().BoolVar(&opt.json, "json", false, "structured output for reads and posts")
 	root.PersistentFlags().BoolVar(&opt.fresh, "fresh", false, "bypass the session read cache")
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
@@ -64,33 +64,27 @@ func (a *App) command() *cobra.Command {
 		root.AddCommand(cmd)
 		return cmd
 	}
-	add("workspaces", "Show local aliases and team IDs", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
+	add("workspaces", "Show workspace numbers and local login status", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
+		if !opt.json {
+			a.workspaceList()
+			return nil
+		}
 		var items []Workspace
 		for _, s := range a.sessions {
 			items = append(items, s.Workspace)
-			if !opt.json {
-				mark := " "
-				if s == a.active {
-					mark = a.Paint("114", "›")
-				}
-				fmt.Fprintln(a.Out, mark, a.Paint("81", s.Alias), a.Paint("147", s.Team))
-			}
 		}
-		if opt.json {
-			return json.NewEncoder(a.Out).Encode(items)
-		}
-		return nil
-	})
-	add("use NAME", "Switch workspace in this session", cobra.ExactArgs(1), func(cmd *cobra.Command, args []string) error {
+		return json.NewEncoder(a.Out).Encode(items)
+	}).Aliases = []string{"ws"}
+	add("use WORKSPACE", "Switch by number or alias, e.g. use 2", cobra.ExactArgs(1), func(cmd *cobra.Command, args []string) error {
 		if !a.loop {
-			return errors.New("use -w NAME for a single command, or run use inside x_slack")
+			return errors.New("run x_slack -w NAME or use NAME inside x_slack")
 		}
 		if err := a.choose(args[0]); err != nil {
 			return err
 		}
-		fmt.Fprintln(a.Out, "Workspace", a.active.Alias)
+		fmt.Fprintln(a.Out, "Workspace", a.active.Alias, "·", a.localStatus(a.active))
 		return nil
-	})
+	}).Aliases = []string{"switch"}
 	add("status", "Check local credentials without connecting", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
 		if a.demo {
 			fmt.Fprintln(a.Out, "Demo · offline")
@@ -102,26 +96,17 @@ func (a *App) command() *cobra.Command {
 		fmt.Fprintln(a.Out, a.active.Alias, "· credential found · not checked online")
 		return nil
 	})
-	add("login", "Verify a workspace token and save it in the OS credential store", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
-		if a.demo {
-			return errors.New("login is disabled in demo mode")
-		}
-		if !a.explicit {
-			return errors.New("select a workspace with -w NAME or use NAME before login")
-		}
-		s := a.active
-		fmt.Fprintln(a.Err, s.Alias, s.Team)
-		err := a.Credentials.Login(a.Streams, s.Team, s.variable(), func(secret string) error {
-			return api.New(s.Team, secret, a.Transport).Verify(cmd.Context())
-		})
-		if err == nil {
-			s.client = nil
-			s.last = nil
-			s.next = ""
-			clear(s.channels)
-		}
-		return err
+	add("setup", "Show how to get and store Slack tokens", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
+		a.workspaceList()
+		fmt.Fprintln(a.Out, loginGuide)
+		return nil
 	})
+	add("login [WORKSPACE]", "Sign in by number or alias, e.g. login 1", cobra.MaximumNArgs(1), func(cmd *cobra.Command, args []string) error {
+		if opt.alias != "" && len(args) > 0 {
+			return errors.New("choose one workspace using login NAME or -w NAME")
+		}
+		return a.login(cmd.Context(), args)
+	}).Long = loginGuide
 	for _, spec := range []struct {
 		use, desc string
 		args      cobra.PositionalArgs

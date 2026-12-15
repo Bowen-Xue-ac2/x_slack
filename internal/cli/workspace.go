@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Bowen-Xue-ac2/x_slack/internal/api"
@@ -99,15 +100,22 @@ func (a *App) configure(demo bool, alias string) error {
 	return nil
 }
 
-func (a *App) choose(alias string) error {
-	for _, s := range a.sessions {
-		if strings.EqualFold(alias, s.Alias) || strings.EqualFold(alias, s.Team) {
-			a.active = s
-			a.explicit = true
-			return nil
+func (a *App) lookup(alias string) (*session, error) {
+	for i, s := range a.sessions {
+		if alias == strconv.Itoa(i+1) || strings.EqualFold(alias, s.Alias) || strings.EqualFold(alias, s.Team) {
+			return s, nil
 		}
 	}
-	return errors.New("unknown workspace; run workspaces for available aliases")
+	return nil, errors.New("unknown workspace; run workspaces for numbers and aliases")
+}
+func (a *App) choose(alias string) error {
+	s, err := a.lookup(alias)
+	if err != nil {
+		return err
+	}
+	a.active = s
+	a.explicit = true
+	return nil
 }
 
 func (a *App) service() (*api.Client, error) {
