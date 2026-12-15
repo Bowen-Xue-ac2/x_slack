@@ -66,6 +66,11 @@ type session struct {
 	channels map[string]string
 	last     *api.Query
 	next     string
+	previous *api.Query
+	listing  *api.Query
+	page     api.Page
+	people   []api.User
+	custom   []string
 }
 
 func (a *App) configure(demo bool, alias string) error {

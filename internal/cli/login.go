@@ -14,11 +14,14 @@ const loginGuide = `Sign in once for each workspace
   1  Open https://api.slack.com/apps and choose your Slack app for the workspace.
      If needed, create an app from scratch or ask your workspace admin.
   2  In OAuth & Permissions, add User Token Scopes for public channels
-     channels:read and channels:history. Add chat:write only for posting.
+     channels:read and channels:history. Add chat:write for messages and tasks,
+     users:read for @names, reactions:write for reactions, emoji:read for custom
+     emoji, im:write and im:history for DMs. Grant only the features you need.
   3  Install or reinstall the app to the correct workspace. Copy its User OAuth Token.
   4  Run x_slack login 1 (then x_slack login 2 for the other workspace).
      Paste the workspace's token only at the hidden prompt. Never use a password.
-  5  Run x_slack and type use 1 or use 2, then channels. Type ws to see both.`
+  5  Run x_slack and type use 1 or use 2, then permissions, ls, cd 1.
+     Type chat to send on Enter or ws to see both workspaces.`
 
 func (a *App) localStatus(s *session) string {
 	if a.demo {
@@ -96,10 +99,7 @@ func (a *App) login(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	s.client = verified
-	s.last = nil
-	s.next = ""
-	clear(s.channels)
+	*s = session{Workspace: s.Workspace, client: verified, channels: map[string]string{}}
 	a.active = s
 	a.explicit = true
 	if a.loop {

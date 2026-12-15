@@ -14,19 +14,49 @@ go build -o x_slack.exe .
 Enter these commands at the prompt. Demo messages are kept in memory until exit.
 
 ```text
-workspaces
-use blue
-channels
-history #general
-thread C01 1750000000.000001
-reply C01 1750000000.000001 "Looks good" --apply
-refresh
-use green
-history C01
+ws
+use 2
+permissions
+ls
+cd 1
+members
+chat
+It's ready @alex :wave:
+/thread 1
+Can you check this?
+/react 2 eyes
+/task @sam 2027-01-15 Review the launch plan
+/refresh
+/stop
+cd ..
+pwd
+cd /
+use 1
 exit
 ```
 
 Tab completes commands, aliases and previously listed channel names. Up and Down recall input in this session. Quote arguments that contain spaces. Run `x_slack --help` to list one-shot commands.
+
+## Conversation commands
+
+Select the workspace first. The prompt shows the active destination. A channel list, conversation and thread correspond to three levels of navigation. Use `refresh` for incoming messages. There is no background polling.
+
+| At the prompt | Behavior |
+| --- | --- |
+| `ls`, `ls private`, `ls dm`, `ls group`, `ls all` | List the current view or switch to a conversation list. The root defaults to public channels. |
+| `cd 1` or `1` | Enter a numbered conversation. On a message, enter its thread. |
+| `cd #general`, `cd C01` | Enter by listed channel name or conversation ID. |
+| `pwd`, `..`, `cd /`, `cd -` | Show the path, go up, return to public channels or revisit the previous view. |
+| `people alex`, `members` | Look up people in the workspace or current channel. Tab completes loaded handles. Use a Slack user ID if names are ambiguous. |
+| `dm @alex` | Open a DM. With only DM read scopes, look up an existing conversation. |
+| `send Hello @alex :wave:` | **Send immediately** to the current channel, DM or thread. Supports Slack formatting, Unicode and `@USER_ID`. Broadcast mentions are disabled. |
+| `chat` | **Enter sends each line.** Use `/refresh`, `/thread 1` or `/react 2 eyes`. `/stop` returns to commands. A failed action or workspace switch leaves chat mode. |
+| `thread 1`, `reply 1 Thanks` | Open the selected thread, or **send** a reply directly. A reply to a reply goes to its root. |
+| `react 2 eyes`, `unreact 2 eyes` | Add or remove a reaction. Use `emoji` for common names and `emoji --custom` for workspace emoji. |
+| `task @alex 2027-01-15 Review draft` | **Post** a [Block Kit](https://docs.slack.dev/block-kit/) card. `mission` is an alias. Use replies for progress and a ✅ reaction for completion. No Slack Lists record or due-date reminder is created. |
+| `link 1` | Print a message permalink. |
+
+Numbers belong to the current result page. Check them after `refresh`, `next` or changing workspaces. Confirmed sends in the current view get a number immediately. Other commands use quoted arguments when necessary. In chat mode, text is literal, including quotes. Lines starting with `/` run commands. `q`, `quit` and `exit` close the session.
 
 ## Connect your own workspaces
 
@@ -56,6 +86,19 @@ x_slack -w green history C12345678 --limit 10 --json
 
 Use the hidden token prompt for each login. `auth.test` must return the configured team ID before a token is stored or used. Credentials live in the OS credential store under the team ID. For noninteractive use, `X_SLACK_TOKEN_BLUE` and `X_SLACK_TOKEN_GREEN` take precedence, following the uppercase alias. Never put secrets in the workspace file or command arguments.
 
+Run `x_slack -w 2 permissions` to verify the workspace and inspect reported scopes. To add permissions, update the app's OAuth scopes, reinstall the app and repeat login for that workspace. Slack may still restrict an operation by conversation membership, workspace policy or token type.
+
+| Feature | Additional scopes |
+| --- | --- |
+| Send, reply, post cards | `chat:write` |
+| [Resolve mentions](https://docs.slack.dev/messaging/formatting-message-text/), list people | `users:read` |
+| [Reactions](https://docs.slack.dev/reference/methods/reactions.add/) | `reactions:write` |
+| Workspace emoji names | `emoji:read`. Standard emoji work without this scope. |
+| Private channels | `groups:read`, `groups:history` |
+| Existing DMs | `im:read`, `im:history` |
+| Open a new DM | `im:write` |
+| Group DMs | `mpim:read`, `mpim:history` |
+
 ## Daily use
 
 Start `x_slack` and type `ws`, `use 2`, then `channels`. Use `switch 1` to return. You can also type `login` inside the prompt and choose a workspace when asked. A successful login selects the workspace for that session. For a single PowerShell command use `x_slack -w 2 channels`. The numbers are local shortcuts. Tokens stay bound to team IDs.
@@ -64,7 +107,7 @@ Start `x_slack` and type `ws`, `use 2`, then `channels`. Use `switch 1` to retur
 - `channels` defaults to public channels. Try `channels --types public_channel,private_channel,im,mpim` when your token has the corresponding scopes. After listing channels, use `history #general` or supply the conversation ID directly.
 - `thread CHANNEL PARENT_TS` accepts the exact timestamp from history. `thread LINK` also accepts a Slack message permalink. Reply links use the parent timestamp. Timestamps are never converted to floating point.
 - `next` follows the cursor even if the previous page was empty. One-shot commands accept `--cursor`. `--json` preserves the next cursor. `refresh` or `--fresh` bypasses cached results. Channel lists are cached in memory for 60 seconds, history and threads for 5 seconds. Exiting drops the cache.
-- `post CHANNEL TEXT` and `reply CHANNEL PARENT_TS TEXT` preview by default. Sending requires `--apply` and an explicitly chosen workspace when multiple workspaces are configured. Replies stay in the thread. After an ambiguous timeout, check Slack before resending.
+- The explicit-ID forms `post CHANNEL TEXT` and `reply CHANNEL PARENT_TS TEXT` preview by default. Sending with those forms requires `--apply` and an explicitly chosen workspace when multiple workspaces are configured. Replies stay in the thread. After an ambiguous timeout, check Slack before resending.
 
 The client uses the [Conversations API](https://docs.slack.dev/apis/web-api/using-the-conversations-api/) and [chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/). It loads a page at a time, authenticates once per workspace per process, and reports rate limits without replaying writes.
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Bowen-Xue-ac2/x_slack/internal/api"
@@ -21,6 +22,7 @@ type App struct {
 	sessions             []*session
 	active               *session
 	explicit, loop, demo bool
+	chat                 bool
 }
 type options struct {
 	json, fresh, demo bool
@@ -41,7 +43,7 @@ func (a *App) Execute(ctx context.Context, args []string) error {
 
 func (a *App) command() *cobra.Command {
 	var opt options
-	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.2.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.3.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().BoolVar(&opt.demo, "demo", a.demo, "use two in-memory example workspaces")
 	root.PersistentFlags().StringVarP(&opt.alias, "workspace", "w", "", "select a workspace by number, alias or team ID")
@@ -113,13 +115,25 @@ func (a *App) command() *cobra.Command {
 		limit     int
 	}{
 		{"channels", "List available conversations", cobra.NoArgs, 100},
-		{"history CHANNEL", "Read recent messages", cobra.ExactArgs(1), 15},
-		{"thread CHANNEL PARENT_TS | LINK", "Read a thread, including its parent", cobra.RangeArgs(1, 2), 15},
+		{"history [CHANNEL]", "Read recent messages", cobra.MaximumNArgs(1), 15},
+		{"thread NUMBER | CHANNEL PARENT_TS | LINK", "Read a thread, including its parent", cobra.RangeArgs(1, 2), 15},
 	} {
 		var q api.Query
 		cmd := add(spec.use, spec.desc, spec.args, func(cmd *cobra.Command, args []string) error {
 			q.Kind = cmd.Name()
-			if len(args) > 0 {
+			if q.Kind == "history" && len(args) == 0 {
+				if a.active.last == nil || a.active.last.Channel == "" {
+					return errors.New("choose a channel with ls and cd NUMBER")
+				}
+				q.Channel = a.active.last.Channel
+			} else if q.Kind == "thread" && len(args) == 1 && !strings.HasPrefix(args[0], "https://") {
+				parent, err := a.active.root(args[0])
+				if err != nil {
+					return err
+				}
+				q.Channel = a.active.last.Channel
+				q.TS = parent
+			} else if len(args) > 0 {
 				ch, err := a.active.channel(args[0])
 				if err != nil {
 					return err
@@ -168,10 +182,18 @@ func (a *App) command() *cobra.Command {
 		n         int
 	}{
 		{"post CHANNEL TEXT...", "Preview a message in a conversation", 2},
-		{"reply CHANNEL PARENT_TS TEXT...", "Preview a thread reply without broadcasting", 3},
+		{"reply NUMBER TEXT... | CHANNEL PARENT_TS TEXT...", "Send to a numbered thread, or preview with a channel and timestamp", 3},
 	} {
 		var apply bool
-		cmd := add(spec.use, spec.desc, cobra.MinimumNArgs(spec.n), func(cmd *cobra.Command, args []string) error {
+		cmd := add(spec.use, spec.desc, cobra.MinimumNArgs(2), func(cmd *cobra.Command, args []string) error {
+			if spec.n == 3 {
+				if _, err := strconv.Atoi(args[0]); err == nil {
+					return a.send(cmd.Context(), strings.Join(args[1:], " "), args[0], opt.json)
+				}
+				if len(args) < 3 {
+					return errors.New("use reply NUMBER TEXT or reply CHANNEL PARENT_TS TEXT")
+				}
+			}
 			channel, err := a.active.channel(args[0])
 			if err != nil {
 				return err
@@ -187,6 +209,7 @@ func (a *App) command() *cobra.Command {
 		})
 		cmd.Flags().BoolVar(&apply, "apply", false, "send to the explicitly selected workspace")
 	}
+	a.addChat(root, &opt)
 	return root
 }
 
@@ -215,6 +238,12 @@ func (a *App) submit(ctx context.Context, post api.Post, apply, jsonOut bool) er
 	if jsonOut {
 		return json.NewEncoder(a.Out).Encode(map[string]string{"workspace": alias, "ts": ts})
 	}
-	fmt.Fprintln(a.Out, a.Paint("114", "Sent"), alias, post.Channel, ts)
+	s := a.active
+	if post.Rich && s.last != nil && s.last.Channel == post.Channel && s.last.TS == post.TS {
+		s.page.Messages = append(s.page.Messages, api.Message{TS: ts, ThreadTS: post.TS, Text: post.Text})
+		fmt.Fprintln(a.Out, a.index(len(s.page.Messages)-1), a.Paint("114", "Sent"), s.path(), ts)
+	} else {
+		fmt.Fprintln(a.Out, a.Paint("114", "Sent"), alias, post.Channel, post.TS, ts)
+	}
 	return nil
 }

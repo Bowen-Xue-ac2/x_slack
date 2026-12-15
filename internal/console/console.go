@@ -18,6 +18,7 @@ type Streams struct {
 	Out, Err   io.Writer
 	TTY, Color bool
 	ReadSecret func() (string, error)
+	RawLine    func(string) (handled bool, err error)
 }
 
 func Standard() Streams {
@@ -95,8 +96,13 @@ func Split(line string) ([]string, error) {
 
 type Hint struct{ Text, Description string }
 
-func (s Streams) Loop(prefix func() string, hints func([]string) []Hint, run func([]string) error) error {
+func (s Streams) Loop(prefix func() string, hints func([]string, string) []Hint, run func([]string) error) error {
 	execute := func(line string) error {
+		if s.RawLine != nil {
+			if handled, err := s.RawLine(line); handled {
+				return err
+			}
+		}
 		args, err := Split(line)
 		if err != nil {
 			return err
@@ -138,7 +144,7 @@ func (s Streams) Loop(prefix func() string, hints func([]string) []Hint, run fun
 		word := d.GetWordBeforeCursor()
 		words := strings.Fields(strings.TrimSuffix(text, word))
 		var items []prompt.Suggest
-		for _, h := range hints(words) {
+		for _, h := range hints(words, word) {
 			items = append(items, prompt.Suggest{Text: h.Text, Description: h.Description})
 		}
 		return prompt.FilterHasPrefix(items, word, true)

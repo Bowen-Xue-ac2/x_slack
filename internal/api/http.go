@@ -45,7 +45,7 @@ func (c connection) request(ctx context.Context, method, url string, payload, ds
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "x_slack/0.1")
+	req.Header.Set("User-Agent", "x_slack/0.3")
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	}
@@ -80,6 +80,9 @@ func (c connection) request(ctx context.Context, method, url string, payload, ds
 	}
 	if err := json.Unmarshal(b, dst); err != nil {
 		return errors.New("invalid API response")
+	}
+	if r, ok := dst.(*response); ok && url == base+"auth.test" {
+		r.scopes = resp.Header.Get("X-OAuth-Scopes")
 	}
 	return nil
 }

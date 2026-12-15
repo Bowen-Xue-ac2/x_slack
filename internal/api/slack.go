@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -20,9 +21,11 @@ func headers(*http.Request) {}
 
 type Client struct {
 	connection
-	team     string
-	verified bool
-	reads    cache[Page]
+	team      string
+	verified  bool
+	scopes    string
+	directory cache[[]User]
+	reads     cache[Page]
 }
 
 func New(team, token string, rt http.RoundTripper) *Client {
@@ -30,12 +33,18 @@ func New(team, token string, rt http.RoundTripper) *Client {
 }
 
 type response struct {
-	OK       bool      `json:"ok"`
-	Error    string    `json:"error"`
-	Team     string    `json:"team_id"`
-	Channels []Channel `json:"channels"`
-	Messages []Message `json:"messages"`
-	Metadata struct {
+	scopes    string
+	Needed    string            `json:"needed,omitempty"`
+	Users     []User            `json:"members,omitempty"`
+	Channel   json.RawMessage   `json:"channel,omitempty"`
+	Permalink string            `json:"permalink,omitempty"`
+	Emoji     map[string]string `json:"emoji,omitempty"`
+	OK        bool              `json:"ok"`
+	Error     string            `json:"error"`
+	Team      string            `json:"team_id"`
+	Channels  []Channel         `json:"channels"`
+	Messages  []Message         `json:"messages"`
+	Metadata  struct {
 		Next string `json:"next_cursor"`
 	} `json:"response_metadata"`
 	More bool   `json:"has_more"`
@@ -49,7 +58,12 @@ func (r response) check() error {
 	switch r.Error {
 	case "invalid_auth", "token_revoked", "token_expired", "not_authed", "account_inactive":
 		return errors.New("Slack authentication failed; run login for this workspace")
-	case "missing_scope", "not_allowed_token_type", "channel_not_found", "not_in_channel", "thread_not_found", "invalid_cursor", "is_archived", "no_permission", "restricted_action", "ratelimited":
+	case "missing_scope":
+		if regexp.MustCompile(`^[a-z._:, -]{1,120}$`).MatchString(r.Needed) {
+			return fmt.Errorf("Slack requires %s. Reinstall with this scope and log in again", r.Needed)
+		}
+		return errors.New("Slack: missing_scope. Run permissions and setup")
+	case "already_reacted", "no_reaction", "invalid_name", "message_not_found", "user_not_found", "cant_dm_bot", "not_allowed_token_type", "channel_not_found", "not_in_channel", "thread_not_found", "invalid_cursor", "is_archived", "no_permission", "restricted_action", "ratelimited":
 		return fmt.Errorf("Slack: %s", r.Error)
 	default:
 		return errors.New("Slack rejected the request")
@@ -73,6 +87,7 @@ func (c *Client) Verify(ctx context.Context) error {
 	if r.Team == "" || r.Team != c.team {
 		return errors.New("token belongs to another workspace; check the selected team ID")
 	}
+	c.scopes = r.scopes
 	c.verified = true
 	return nil
 }
@@ -84,12 +99,13 @@ type Channel struct {
 	Private bool   `json:"is_private,omitempty"`
 }
 type Message struct {
-	TS       string `json:"ts"`
-	ThreadTS string `json:"thread_ts,omitempty"`
-	User     string `json:"user,omitempty"`
-	Bot      string `json:"bot_id,omitempty"`
-	Text     string `json:"text"`
-	Replies  int    `json:"reply_count,omitempty"`
+	Reactions []Reaction `json:"reactions,omitempty"`
+	TS        string     `json:"ts"`
+	ThreadTS  string     `json:"thread_ts,omitempty"`
+	User      string     `json:"user,omitempty"`
+	Bot       string     `json:"bot_id,omitempty"`
+	Text      string     `json:"text"`
+	Replies   int        `json:"reply_count,omitempty"`
 }
 type Page struct {
 	Channels []Channel `json:"channels,omitempty"`
@@ -205,6 +221,8 @@ func (c *Client) Read(ctx context.Context, q Query, fresh bool) (Page, error) {
 }
 
 type Post struct {
+	Rich    bool   `json:"-"`
+	Task    *Task  `json:"-"`
 	Channel string `json:"channel"`
 	TS      string `json:"thread_ts,omitempty"`
 	Text    string `json:"text"`
@@ -230,7 +248,10 @@ func (c *Client) Send(ctx context.Context, p Post) (string, error) {
 	if err := c.Verify(ctx); err != nil {
 		return "", err
 	}
-	data := map[string]any{"channel": p.Channel, "text": p.Text, "unfurl_links": false, "unfurl_media": false, "mrkdwn": false}
+	data := map[string]any{"channel": p.Channel, "text": p.Text, "unfurl_links": false, "unfurl_media": false, "mrkdwn": p.Rich}
+	if p.Task != nil {
+		data["blocks"] = p.Task.blocks()
+	}
 	if p.TS != "" {
 		data["thread_ts"] = p.TS
 		data["reply_broadcast"] = false
