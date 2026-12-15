@@ -43,12 +43,12 @@ Select the workspace first. The prompt shows the active destination. A channel l
 
 | At the prompt | Behavior |
 | --- | --- |
-| `ls`, `ls private`, `ls dm`, `ls group`, `ls all` | List the current view or switch to a conversation list. The root defaults to public channels. |
+| `ls`, `ls private`, `ls dm`, `ls group`, `ls all` | List the current view or switch to a conversation list. The root includes private channels when the token has `groups:read`. Use `ls public` for public channels alone. |
 | `cd 1` or `1` | Enter a numbered conversation. On a message, enter its thread. |
 | `cd #general`, `cd C01` | Enter by listed channel name or conversation ID. |
-| `pwd`, `..`, `cd /`, `cd -` | Show the path, go up, return to public channels or revisit the previous view. |
+| `pwd`, `..`, `cd /`, `cd -` | Show the path, go up, return to the channel list or revisit the previous view. |
 | `people alex`, `members` | Look up people in the workspace or current channel. Tab completes loaded handles. Use a Slack user ID if names are ambiguous. |
-| `dm @alex` | Open a DM. With only DM read scopes, look up an existing conversation. |
+| `dm`, `dm 1`, `dm @alex` | List direct messages or pick one by number. Open a DM. With only DM read scopes, look up an existing conversation. |
 | `send Hello @alex :wave:` | **Send immediately** to the current channel, DM or thread. Supports Slack formatting, Unicode and `@USER_ID`. Broadcast mentions are disabled. |
 | `chat` | **Enter sends each line.** Use `/refresh`, `/thread 1` or `/react 2 eyes`. `/stop` returns to commands. A failed action or workspace switch leaves chat mode. |
 | `thread 1`, `reply 1 Thanks` | Open the selected thread, or **send** a reply directly. A reply to a reply goes to its root. |
@@ -104,7 +104,7 @@ Run `x_slack -w 2 permissions` to verify the workspace and inspect reported scop
 Start `x_slack` and type `ws`, `use 2`, then `channels`. Use `switch 1` to return. You can also type `login` inside the prompt and choose a workspace when asked. A successful login selects the workspace for that session. For a single PowerShell command use `x_slack -w 2 channels`. The numbers are local shortcuts. Tokens stay bound to team IDs.
 
 - `x_slack` opens the first workspace. `use NAME` or `-w NAME` selects a workspace for the session. Names are matched exactly, ignoring case. `status` checks local credential availability.
-- `channels` defaults to public channels. Try `channels --types public_channel,private_channel,im,mpim` when your token has the corresponding scopes. After listing channels, use `history #general` or supply the conversation ID directly.
+- `channels` uses the same permission-aware defaults as `ls`. Start directly with `x_slack -w 2 -c general` or type `cd #general` without listing channels first. Try `channels --types public_channel,private_channel,im,mpim` when your token has the corresponding scopes. After listing channels, use `history #general` or supply the conversation ID directly.
 - `thread CHANNEL PARENT_TS` accepts the exact timestamp from history. `thread LINK` also accepts a Slack message permalink. Reply links use the parent timestamp. Timestamps are never converted to floating point.
 - `next` follows the cursor even if the previous page was empty. One-shot commands accept `--cursor`. `--json` preserves the next cursor. `refresh` or `--fresh` bypasses cached results. Channel lists are cached in memory for 60 seconds, history and threads for 5 seconds. Exiting drops the cache.
 - The explicit-ID forms `post CHANNEL TEXT` and `reply CHANNEL PARENT_TS TEXT` preview by default. Sending with those forms requires `--apply` and an explicitly chosen workspace when multiple workspaces are configured. Replies stay in the thread. After an ambiguous timeout, check Slack before resending.

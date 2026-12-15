@@ -18,6 +18,12 @@ func (a *App) display(ctx context.Context, q api.Query, opt options) error {
 	if err != nil {
 		return err
 	}
+	if q.Kind == "channels" && q.Types == "" {
+		q.Types, err = channelTypes(ctx, c)
+		if err != nil {
+			return err
+		}
+	}
 	page, err := c.Read(ctx, q, opt.fresh)
 	if err != nil {
 		return err
@@ -110,7 +116,7 @@ func (a *App) display(ctx context.Context, q api.Query, opt options) error {
 	return nil
 }
 
-func (a *App) repl(ctx context.Context, root *cobra.Command) error {
+func (a *App) repl(ctx context.Context, root *cobra.Command, start string) error {
 	a.loop = true
 	defer func() { a.loop = false; a.chat = false }()
 	prefix := func() string {
@@ -126,7 +132,12 @@ func (a *App) repl(ctx context.Context, root *cobra.Command) error {
 	if a.TTY {
 		fmt.Fprintf(a.Out, "%s  %s  %s\n", a.Paint("81", "x_slack"), a.Paint("147", fmt.Sprintf("%d workspaces", len(a.sessions))), a.Paint("221", "Tab · ↑↓ · help · exit"))
 		a.workspaceList()
-		fmt.Fprintln(a.Out, "  use 2  ·  permissions  ·  ls  ·  cd 1  ·  chat  ·  /stop")
+		fmt.Fprintln(a.Out, "  ws  ·  ls  ·  cd #channel  ·  dm  ·  chat  ·  /stop")
+	}
+	if start != "" {
+		if err := a.move(ctx, "cd", start, options{}); err != nil {
+			return err
+		}
 	}
 	streams := a.Streams
 	streams.RawLine = func(line string) (bool, error) { return a.handleLine(ctx, line) }

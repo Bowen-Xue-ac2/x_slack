@@ -160,7 +160,16 @@ func (a *App) addChat(root *cobra.Command, opt *options) {
 			lookup.Aliases = []string{"users"}
 		}
 	}
-	add("dm @USER", "Open a direct conversation and show its history", cobra.ExactArgs(1), func(ctx context.Context, args []string) error {
+	add("dm [@USER|NUMBER]", "List direct messages or open one by user or list number", cobra.MaximumNArgs(1), func(ctx context.Context, args []string) error {
+		if len(args) == 0 {
+			return a.move(ctx, "ls", "dm", *opt)
+		}
+		if _, err := strconv.Atoi(args[0]); err == nil {
+			if a.active.last == nil || a.active.last.Kind != "channels" || a.active.last.Types != "im" {
+				return errors.New("run dm first to list direct messages")
+			}
+			return a.move(ctx, "cd", args[0], *opt)
+		}
 		if !a.explicit {
 			return errors.New("select a workspace with use NUMBER or -w first")
 		}

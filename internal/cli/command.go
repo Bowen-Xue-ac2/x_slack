@@ -43,7 +43,7 @@ func (a *App) Execute(ctx context.Context, args []string) error {
 
 func (a *App) command() *cobra.Command {
 	var opt options
-	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.3.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_slack", Short: "Conversations and threads across Slack workspaces", Version: "0.3.1", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().BoolVar(&opt.demo, "demo", a.demo, "use two in-memory example workspaces")
 	root.PersistentFlags().StringVarP(&opt.alias, "workspace", "w", "", "select a workspace by number, alias or team ID")
@@ -55,11 +55,13 @@ func (a *App) command() *cobra.Command {
 		}
 		return a.configure(opt.demo, opt.alias)
 	}
+	var start string
+	root.Flags().StringVarP(&start, "channel", "c", "", "open a conversation by name or ID at startup")
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
 		if a.loop {
 			return cmd.Help()
 		}
-		return a.repl(cmd.Context(), root)
+		return a.repl(cmd.Context(), root, start)
 	}
 	add := func(use, desc string, args cobra.PositionalArgs, run func(*cobra.Command, []string) error) *cobra.Command {
 		cmd := &cobra.Command{Use: use, Short: desc, Args: args, RunE: run}
@@ -152,7 +154,7 @@ func (a *App) command() *cobra.Command {
 		cmd.Flags().IntVarP(&q.Limit, "limit", "n", spec.limit, "results per request (1–200, Slack may cap this)")
 		cmd.Flags().StringVar(&q.Cursor, "cursor", "", "next_cursor from the previous response")
 		if cmd.Name() == "channels" {
-			cmd.Flags().StringVar(&q.Types, "types", "public_channel", "comma-separated public_channel,private_channel,im,mpim")
+			cmd.Flags().StringVar(&q.Types, "types", "", "comma-separated public_channel,private_channel,im,mpim")
 		}
 	}
 	for _, name := range []string{"next", "refresh"} {

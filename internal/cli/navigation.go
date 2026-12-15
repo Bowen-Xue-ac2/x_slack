@@ -78,13 +78,73 @@ func (s *session) root(raw string) (string, error) {
 	}
 	return ts, nil
 }
+func channelTypes(ctx context.Context, c *api.Client) (string, error) {
+	scopes, err := c.Permissions(ctx)
+	if err != nil {
+		return "", err
+	}
+	if slices.Contains(scopes, "groups:read") {
+		if slices.Contains(scopes, "channels:read") {
+			return "public_channel,private_channel", nil
+		}
+		return "private_channel", nil
+	}
+	return "public_channel", nil
+}
+
+var conversationID = regexp.MustCompile(`^[CGD][A-Z0-9]{2,31}$`)
+
+func (a *App) findChannel(ctx context.Context, raw string, fresh bool) (string, error) {
+	if conversationID.MatchString(raw) {
+		return raw, nil
+	}
+	name := strings.ToLower(strings.TrimPrefix(raw, "#"))
+	if name == "" || strings.ContainsAny(name, " \t\n") {
+		return "", errors.New("expected a channel name or ID")
+	}
+	if id := a.active.channels["#"+name]; id != "" && !fresh {
+		return id, nil
+	}
+	c, err := a.service()
+	if err != nil {
+		return "", err
+	}
+	types, err := channelTypes(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	q := api.Query{Kind: "channels", Types: types, Limit: 100}
+	seen := map[string]bool{}
+	for {
+		p, err := c.Read(ctx, q, fresh)
+		if err != nil {
+			return "", err
+		}
+		for _, ch := range p.Channels {
+			if strings.EqualFold(ch.Name, name) && conversationID.MatchString(ch.ID) {
+				a.active.channels["#"+name] = ch.ID
+				return ch.ID, nil
+			}
+		}
+		if p.Next == "" {
+			return "", errors.New("channel not visible in this workspace. Check ws, permissions and membership")
+		}
+		if seen[p.Next] {
+			return "", errors.New("repeated channel cursor")
+		}
+		seen[p.Next] = true
+		q.Cursor = p.Next
+	}
+}
+
 func (a *App) move(ctx context.Context, op, target string, opt options) error {
 	s := a.active
-	q := api.Query{Kind: "channels", Types: "public_channel", Limit: 100}
+	q := api.Query{Kind: "channels", Limit: 100}
 	switch {
 	case op == "ls" && target != "":
 		switch target {
 		case "public":
+			q.Types = "public_channel"
 		case "private":
 			q.Types = "private_channel"
 		case "dm", "dms":
@@ -125,10 +185,7 @@ func (a *App) move(ctx context.Context, op, target string, opt options) error {
 			}
 			target = s.page.Channels[n-1].ID
 		}
-		if _, ok := s.channels["#"+target]; ok {
-			target = "#" + target
-		}
-		ch, err := s.channel(target)
+		ch, err := a.findChannel(ctx, target, opt.fresh)
 		if err != nil {
 			return err
 		}
